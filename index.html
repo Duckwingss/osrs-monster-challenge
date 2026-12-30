@@ -261,5 +261,52 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 
 });
+</script><script>
+document.addEventListener("DOMContentLoaded", function () {
+
+  const settings = document.querySelector(
+    "section.panel:last-of-type"
+  );
+
+  if (!settings) return;
+
+  // Create reset button
+  const resetButton = document.createElement("button");
+
+  resetButton.textContent = "🔴 RESET ALL PROGRESS";
+  resetButton.type = "button";
+
+  resetButton.style.cssText = `
+    background: #b91c1c;
+    color: white;
+    padding: 12px 20px;
+    border: 2px solid #ef4444;
+    border-radius: 8px;
+    cursor: pointer;
+    font-weight: bold;
+    margin-top: 20px;
+  `;
+
+  settings.appendChild(resetButton);
+
+  resetButton.addEventListener("click", function () {
+
+    const confirmed = confirm(
+      "Are you sure you want to RESET your challenge?\n\n" +
+      "This will delete ALL rounds, kills, loot and progress.\n\n" +
+      "This action cannot be undone!"
+    );
+
+    if (!confirmed) return;
+
+    // Clear saved challenge data
+    localStorage.clear();
+
+    // Reload website
+    location.reload();
+
+  });
+
+});
 </script></body>
 </html>
