@@ -239,5 +239,27 @@ render();
   loadApproved();
 })();
 </script>
-</body>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+  // Remove the Wiki database import controls
+  document.querySelectorAll("button").forEach(button => {
+
+    if (button.textContent.includes("Load full Wiki monster category")) {
+      button.parentElement.remove();
+    }
+
+  });
+
+  // Remove the quest eligibility filter section
+  document.querySelectorAll("h3").forEach(heading => {
+
+    if (heading.textContent.includes("Challenge eligibility filter")) {
+      heading.parentElement.remove();
+    }
+
+  });
+
+});
+</script></body>
 </html>
