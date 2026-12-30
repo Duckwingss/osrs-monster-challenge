@@ -127,5 +127,78 @@ render();
   addImages();
 })();
 </script>
+
+<script>
+(() => {
+  'use strict';
+  if (typeof state === 'undefined' || typeof save !== 'function' || typeof render !== 'function') return;
+  const settings = document.querySelector('section.panel:last-of-type');
+  if (!settings) return;
+  const API = 'https://oldschool.runescape.wiki/api.php';
+  // Quest-category exceptions known to be repeatable; edit as needed.
+  const ALLOW = new Set(['Demonic gorilla','Vorkath','Zulrah','Hespori']);
+  // Clearly inappropriate entries, not an exhaustive exclusion list.
+  const BLOCK = new Set(['Abyssal portal','Target','A corpse','A Doubt']);
+  const wrapper = document.createElement('div');
+  wrapper.style.marginTop = '18px';
+  const heading = document.createElement('h3');
+  heading.textContent = '⚔ Challenge eligibility filter';
+  const desc = document.createElement('p');
+  desc.textContent = 'Remove Wiki quest-category enemies and obvious non-combat entries. Review exceptions manually.';
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'secondary';
+  button.textContent = 'Filter quest-only enemies';
+  const undo = document.createElement('button');
+  undo.type = 'button';
+  undo.className = 'secondary';
+  undo.style.marginLeft = '8px';
+  undo.textContent = 'Restore pre-filter list';
+  const status = document.createElement('p');
+  status.setAttribute('role','status');
+  wrapper.append(heading,desc,button,undo,status);
+  settings.append(wrapper);
+  async function getQuestPages() {
+    const pages = new Set();
+    let continuation = null;
+    do {
+      const url = new URL(API);
+      const params = {action:'query',format:'json',origin:'*',list:'categorymembers',cmtitle:'Category:Quest monsters',cmtype:'page',cmnamespace:'0',cmlimit:'500'};
+      if (continuation) params.cmcontinue = continuation;
+      Object.entries(params).forEach(([key,val])=>url.searchParams.set(key,val));
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Wiki API HTTP ' + response.status);
+      const data = await response.json();
+      if (data.error) throw new Error(data.error.info || 'Wiki API error');
+      (data.query?.categorymembers || []).forEach(p=>pages.add(p.title.toLowerCase()));
+      continuation = data.continue?.cmcontinue || null;
+    } while(continuation);
+    if (!pages.size) throw new Error('Quest category was empty');
+    return pages;
+  }
+  button.addEventListener('click',async()=>{
+    button.disabled=true;
+    status.textContent='Checking Wiki quest-monster category…';
+    try {
+      const quests=await getQuestPages();
+      const before=[...state.monsters];
+      const after=before.filter(name=>ALLOW.has(name) || (!quests.has(name.toLowerCase()) && !BLOCK.has(name)));
+      if (after.length<5) throw new Error('Not enough monsters remain');
+      localStorage.setItem('osrs-eligibility-backup-v1',JSON.stringify(before));
+      state.monsters=after;
+      save();render();
+      status.textContent=`Removed ${before.length-after.length} entries. ${after.length} remain. IMPORTANT: this is a first-pass filter; manually review inaccessible and one-time encounters that the Wiki does not categorize as quest monsters.`;
+    } catch(error) {status.textContent='Filter failed: '+error.message+'. Existing list preserved.'}
+    finally {button.disabled=false}
+  });
+  undo.addEventListener('click',()=>{
+    try {
+      const prior=JSON.parse(localStorage.getItem('osrs-eligibility-backup-v1'));
+      if(!Array.isArray(prior)||prior.length<5)throw Error('No backup found');
+      state.monsters=prior;save();render();status.textContent='Previous monster list restored.';
+    } catch(error){status.textContent='Cannot restore: '+error.message}
+  });
+})();
+</script>
 </body>
 </html>
