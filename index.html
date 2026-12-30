@@ -20,4 +20,107 @@ $('resetMonsters').addEventListener('click',()=>{if(!confirm('Restore the starte
 $('export').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='osrs-challenge-save.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 $('import').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.monsters)||!Array.isArray(d.roll)||!Array.isArray(d.history)||!Array.isArray(d.selected)||!Number.isSafeInteger(d.round)||d.round<1||!Number.isSafeInteger(d.target)||d.target<1||d.target>10000)throw Error('Invalid save');state=Object.assign(fresh(),d);save();render();message('Save imported.')}catch(err){message('Could not import this save file.')}e.target.value='' });
 render();
-</script></body></html>
+</script>(() => {
+  'use strict';
+  const API = 'https://oldschool.runescape.wiki/api.php';
+  const wikiLink = name => 'https://oldschool.runescape.wiki/w/' + encodeURIComponent(name.replaceAll(' ', '_'));
+  const settings = document.querySelector('section.panel:last-of-type');
+  const cards = document.getElementById('cards');
+  if (!settings || !cards || typeof state === 'undefined') return;
+  const controls = document.createElement('div');
+  controls.className = 'row';
+  controls.style.marginTop = '16px';
+  const loadButton = document.createElement('button');
+  loadButton.type = 'button';
+  loadButton.className = 'secondary';
+  loadButton.textContent = '📚 Load full Wiki monster category';
+  const status = document.createElement('span');
+  status.setAttribute('role', 'status');
+  controls.append(loadButton, status);
+  settings.append(controls);
+  const attribution = document.createElement('p');
+  attribution.className = 'footer';
+  attribution.innerHTML = 'Monster names and images from the <a href="https://oldschool.runescape.wiki/w/Category:Monsters" target="_blank" rel="noopener noreferrer" style="color:#e8c46a">Old School RuneScape Wiki</a>. Wiki content and images are subject to their respective licenses and attribution requirements.';
+  settings.append(attribution);
+  async function query(params) {
+    const url = new URL(API);
+    Object.entries({action:'query',format:'json',origin:'*',...params}).forEach(([k,v])=>url.searchParams.set(k,v));
+    const response = await fetch(url.toString());
+    if (!response.ok) throw Error('Wiki request failed (' + response.status + ')');
+    const json = await response.json();
+    if (json.error) throw Error(json.error.info || 'Wiki API error');
+    return json;
+  }
+  loadButton.addEventListener('click', async () => {
+    loadButton.disabled = true;
+    status.textContent = 'Loading monster pages…';
+    try {
+      const names = [];
+      let cursor = null;
+      do {
+        const params = {list:'categorymembers',cmtitle:'Category:Monsters',cmtype:'page',cmnamespace:'0',cmlimit:'500'};
+        if (cursor) params.cmcontinue = cursor;
+        const data = await query(params);
+        names.push(...(data.query?.categorymembers || []).map(x=>x.title));
+        cursor = data.continue?.cmcontinue || null;
+        status.textContent = `${names.length} Wiki pages loaded…`;
+      } while(cursor);
+      const clean = [...new Set(names.map(x=>x.trim()).filter(Boolean))];
+      if (clean.length < 5) throw Error('The Wiki returned too few monsters.');
+      state.monsters = clean;
+      save();
+      render();
+      status.textContent = `${clean.length} Wiki monster pages loaded. Quest-only and special variants are included; edit the list to exclude them.`;
+    } catch(e) {
+      status.textContent = `Could not load Wiki data: ${e.message}. Your previous list is unchanged.`;
+    } finally { loadButton.disabled = false; }
+  });
+  const imageCache = new Map();
+  async function addImages() {
+    const names = Array.isArray(state.roll) ? [...state.roll] : [];
+    if (!names.length) return;
+    const missing = names.filter(n=>!imageCache.has(n));
+    if (missing.length) {
+      try {
+        const data = await query({prop:'pageimages',titles:missing.join('|'),pithumbsize:'160',piprop:'thumbnail'});
+        const pages = Object.values(data.query?.pages || {});
+        for(const page of pages) if(page.title) imageCache.set(page.title, page.thumbnail?.source || '');
+        for(const n of missing) if(!imageCache.has(n)) imageCache.set(n,'');
+      } catch(e) { /* images optional; keep cards usable */ }
+    }
+    const current = [...cards.querySelectorAll('.card')];
+    current.forEach((card,i)=>{
+      const name = names[i];
+      if(!name || card.querySelector('.wiki-link')) return;
+      const title = card.querySelector('.name');
+      if(!title || title.textContent !== name) return;
+      const link = document.createElement('a');
+      link.className = 'wiki-link';
+      link.href = wikiLink(name);
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'View on OSRS Wiki ↗';
+      link.style.cssText = 'color:#e8c46a;font-size:12px';
+      card.insertBefore(link,title.nextSibling);
+      const url = imageCache.get(name);
+      if(url && url.startsWith('https://')) {
+        const img = document.createElement('img');
+        img.className = 'wiki-image';
+        img.src = url;
+        img.alt = name;
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.style.cssText = 'width:100%;height:110px;object-fit:contain;image-rendering:auto';
+        card.insertBefore(img,title);
+      }
+    });
+  }
+  let pending = false;
+  const observer = new MutationObserver(()=>{
+    if(pending)return;
+    pending = true;
+    setTimeout(()=>{pending=false;addImages();},100);
+  });
+  observer.observe(cards,{childList:true});
+  addImages();
+})();</body></html>
