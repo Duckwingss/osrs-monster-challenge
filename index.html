@@ -200,5 +200,44 @@ render();
   });
 })();
 </script>
+  <script>(() => {
+  'use strict';
+  const rollButton = document.getElementById('roll');
+  if (!rollButton || typeof state === 'undefined' || typeof save !== 'function' || typeof render !== 'function') return;
+  rollButton.disabled = true;
+  const status = document.createElement('p');
+  status.setAttribute('role','status');
+  status.textContent = 'Loading approved monster database…';
+  rollButton.after(status);
+  let approved = null;
+  async function loadApproved() {
+    try {
+      const response = await fetch('./approved-monsters.json', {cache:'no-store'});
+      if (!response.ok) throw Error('HTTP '+response.status);
+      const data = await response.json();
+      if (!Array.isArray(data) || data.some(x=>typeof x!=='string') || data.length<5) throw Error('Invalid approved-monsters.json');
+      approved = [...new Set(data.map(s=>s.trim()).filter(Boolean))];
+      if (approved.length < 5) throw Error('Fewer than 5 approved monsters');
+      state.monsters = [...approved];
+      save();render();
+      rollButton.disabled = false;
+      status.textContent = `${approved.length} approved monsters available. This is the shared list for everyone.`;
+    } catch(e) {
+      approved = null;
+      rollButton.disabled = true;
+      status.textContent = 'Approved database unavailable: '+e.message+'. Rolls disabled to prevent unapproved monsters.';
+    }
+  }
+  // Force the approved list immediately before the original roll click handler.
+  rollButton.addEventListener('click', () => {
+    if (!approved) return;
+    state.monsters = [...approved];
+    save();
+  }, true);
+  // If a user clicks the old Wiki loader, the next roll still uses approved list.
+  // Keep old Wiki data import only as an admin research tool, not a roll source.
+  loadApproved();
+})();
+</script>
 </body>
 </html>
