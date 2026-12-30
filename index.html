@@ -20,7 +20,9 @@ $('resetMonsters').addEventListener('click',()=>{if(!confirm('Restore the starte
 $('export').addEventListener('click',()=>{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='osrs-challenge-save.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 $('import').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.monsters)||!Array.isArray(d.roll)||!Array.isArray(d.history)||!Array.isArray(d.selected)||!Number.isSafeInteger(d.round)||d.round<1||!Number.isSafeInteger(d.target)||d.target<1||d.target>10000)throw Error('Invalid save');state=Object.assign(fresh(),d);save();render();message('Save imported.')}catch(err){message('Could not import this save file.')}e.target.value='' });
 render();
-</script>(() => {
+</script>
+<script>
+(() => {
   'use strict';
   const API = 'https://oldschool.runescape.wiki/api.php';
   const wikiLink = name => 'https://oldschool.runescape.wiki/w/' + encodeURIComponent(name.replaceAll(' ', '_'));
@@ -123,4 +125,7 @@ render();
   });
   observer.observe(cards,{childList:true});
   addImages();
-})();</body></html>
+})();
+</script>
+</body>
+</html>
